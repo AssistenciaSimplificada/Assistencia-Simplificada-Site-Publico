@@ -1,0 +1,1 @@
+import{r as e}from"./framework-Bs6x4_Sf.js?v=13.3.3";import{t}from"./link-C458Toen.js?v=13.3.3";var n=e();function r(e){return(0,n.jsx)(t,{...e,prefetch:!1})}export{r as t};
