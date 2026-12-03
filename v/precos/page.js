@@ -66,24 +66,19 @@
       const previous = byCode.get(record.code);
       if (!previous || String(record.updatedAt) >= String(previous.updatedAt)) byCode.set(record.code, record);
     }
-    const normalize = value => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().replace(/\s+/g, " ").toLocaleLowerCase("pt-BR");
-    const identityOf = record => {
-      const brand = normalize(record.brand);
-      let model = normalize(record.model);
-      if (brand && model.startsWith(brand + " ")) model = model.slice(brand.length + 1);
-      if (brand === "samsung" && model.startsWith("galaxy ")) model = model.slice(7);
-      return [brand, model, normalize(record.deviceType), normalize(record.storage), normalize(record.ram)];
-    };
+    const identityOf = tools.variantIdentity;
     const currentStock = new Set([...byCode.values()].filter(record => record.purchaseKind === "Novo" && !record.catalogOnly && record.availability === "ready").map(record => JSON.stringify(identityOf(record))));
     const groups = new Map();
     for (const record of byCode.values()) {
+      if (record.availability === "unavailable") continue;
       const { updatedAt, ...prices } = originalValues(record);
       const identity = identityOf(record);
-      if (record.catalogOnly && record.purchaseKind === "Novo" && identity[0] && identity[1] && currentStock.has(JSON.stringify(identity))) continue;
+      if ((record.catalogOnly || record.availability === "order") && record.purchaseKind === "Novo" && identity[0] && identity[1] && currentStock.has(JSON.stringify(identity))) continue;
       // Older servers omit identity. Merge only records with a confirmed model and identical terms.
       const key = record.purchaseKind === "Novo" && identity[0] && identity[1] && !record.catalogOnly && record.availability === "ready"
         ? JSON.stringify([identity, prices, record.paymentMaximumInstallments, record.availableWithInterest,
-          record.cashDiscountMode, record.cashDiscountBasisPoints, record.cashDiscountAmountCents, record.cashDiscountMethods])
+          record.cashDiscountMode, record.cashDiscountBasisPoints, record.cashDiscountAmountCents, record.cashDiscountMethods,
+          record.acceptedPaymentMethods, record.promotionPaymentMethods, record.payJoyMode, record.payJoyBasePriceCents])
         : record.code;
       const member = { code: record.code, updatedAt };
       const group = groups.get(key);
@@ -234,7 +229,7 @@
     saveNode.disabled = true; saveNode.textContent = "Salvando...";
     try {
       const updates = changes.flatMap(item => item.members.map(member => ({
-        itemCode: member.code, expectedUpdatedAt: member.updatedAt, priceCents: item.priceCents,
+        itemCode: member.code, expectedUpdatedAt: member.updatedAt, priceCents: item.priceCents, onlyItem: true,
         discountPriceCents: item.discountPriceCents, promotionStartsAt: item.promotionStartsAt,
         promotionEndsAt: item.promotionEndsAt, interestFreeInstallments: item.interestFreeInstallments,
         interestMaxInstallments: item.interestMaxInstallments,

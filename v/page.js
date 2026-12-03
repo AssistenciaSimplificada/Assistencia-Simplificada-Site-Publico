@@ -153,22 +153,18 @@
       : value;
   };
   const variantPart = value => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim().toLocaleLowerCase("pt-BR");
-  const variantModel = (brand, model) => {
-    const brandKey = variantPart(brand);
-    let modelKey = variantPart(model);
-    if (brandKey && modelKey.startsWith(`${brandKey} `)) modelKey = modelKey.slice(brandKey.length + 1);
-    if (brandKey === "samsung" && modelKey.startsWith("galaxy ")) modelKey = modelKey.slice(7);
-    return modelKey;
-  };
   const unitVariant = item => ({ ...item, code: item.code, publicSlug:item.publicSlug, color: String(item.unitColor || "").trim() || (String(item.color || "").includes(",") || (item.availableColors || []).length > 1 ? "" : String(item.color || "").trim()), imageUrls: item.imageUrls || [] });
-  const variantBase = item => [item.purchaseKind,item.deviceType,item.brand,variantModel(item.brand,item.model),item.storage,item.ram].map(variantPart).join("|");
+  const variantBase = item => JSON.stringify([item.purchaseKind, ...tools.variantIdentity(item)]);
   const commercialVariant = item => JSON.stringify([item.title,item.description,item.warranty,item.condition,item.conditionDetails,item.includedItems,item.batteryHealth,item.priceCents,item.discountPriceCents,item.promotionPriceCents,item.promotionStartsAt,item.promotionEndsAt,item.cashDiscountMode,item.cashDiscountAmountCents,item.cashDiscountBasisPoints,item.cashDiscountMethods,item.acceptedPaymentMethods,item.promotionPaymentMethods,item.payJoyEnabled,item.payJoyBasePriceCents,item.paymentMachineName,item.interestFreeInstallments,item.maxInstallments,item.interestInstallments,item.interestInstallment,item.orderLeadTime,item.videoUrl,item.bundleItems].map(value => value ?? null));
   const mergeCatalogVariants = items => {
-    const physicalKeys = new Set(items.filter(item => !item.catalogOnly && item.availability !== "unavailable").map(item => variantBase(item)));
+    const listedKeys = new Set(items.filter(item => !item.catalogOnly && item.availability !== "unavailable").map(variantBase));
+    const readyKeys = new Set(items.filter(item => !item.catalogOnly && item.availability === "ready").map(variantBase));
+    const hiddenByStock = item => (item.catalogOnly && listedKeys.has(variantBase(item)))
+      || (item.purchaseKind === "Novo" && item.availability === "order" && readyKeys.has(variantBase(item)));
     const grouped = new Map();
     for (const item of items) {
       const variantBaseKey = variantBase(item);
-      if (item.catalogOnly && physicalKeys.has(variantBaseKey)) continue;
+      if (hiddenByStock(item)) continue;
       const key = `${variantBaseKey}|${variantPart(item.availability)}|${item.purchaseKind === "Usado" ? "used-units" : commercialVariant(item)}`;
       const current = grouped.get(key);
       if (!current) {
@@ -198,7 +194,7 @@
         available.variantSlugs = [...new Set([...(available.variantSlugs || []),...(unavailable.variantSlugs || [])])];
       }
     }
-    for (const item of items.filter(entry=>entry.catalogOnly && physicalKeys.has(variantBase(entry)))) {
+    for (const item of items.filter(hiddenByStock)) {
       const base=variantBase(item);
       const available=variants.find(entry=>entry.variantBaseKey===base && entry.availability!=="unavailable");
       if(available){available.variantCodes=[...new Set([...available.variantCodes,item.code])];available.variantSlugs=[...new Set([...available.variantSlugs,item.publicSlug].filter(Boolean))];}
@@ -348,14 +344,7 @@
     return `${item.discountPriceCents || cashOffer ? `<div class="offer-heading"><small class="previous-price">${money(item.priceCents)}</small>${offerPercent(item) ? `<span class="offer-badge">-${offerPercent(item)}%</span>` : ""}</div>` : ""}<div class="price">${money(cashPrice(item))}</div>${cashOffer ? `<strong class="cash-offer">✨ ${cashDiscountLabel(item)} no ${esc((item.cashDiscountMethods || []).join(" e ") || "pagamento à vista")}</strong>` : ""}${item.methodPrices ? paymentRows(item) : acceptsCard(item) ? `<span class="card-price">💳 ${money(base)} no cartão</span>` : ""}${acceptsCredit(item) ? `<span class="installment-line">Até ${free}x de ${money(Math.ceil(base/free))} sem juros</span>` : ""}${acceptsCredit(item) && item.interestInstallment ? `<span class="installment-line muted">Ou ${item.interestInstallment.installments}x de ${money(item.interestInstallment.installmentCents)} com juros</span>` : ""}${!item.methodPrices && paymentMethods(item) ? `<small class="payment-methods">${esc(paymentMethods(item))}</small>` : ""}`;
   };
   const card = item => `<article class="card ${item.featured ? "featured" : ""} ${item.availability === "unavailable" ? "unavailable" : ""}" data-code="${esc(item.code)}" tabindex="0"><div class="picture"><img loading="lazy" decoding="async" src="${imageUrl(item.imageUrls[0])}" alt="${esc(item.title)}"></div><div class="content"><div class="tags"><span>📱 ${esc(displayCondition(item.purchaseKind))}</span><span class="availability-tag ${item.availability === "order" ? "order" : item.availability === "unavailable" ? "unavailable" : "ready"}">${availabilityIcon(item)} ${availabilityLabel(item)}</span>${item.storage ? `<span>💾 ${esc(formatCapacity(item.storage))}</span>` : ""}${item.availability !== "unavailable" && Number(item.stockQuantity || 1) > 1 ? `<span>📦 ${item.stockQuantity} unidades</span>` : ""}${item.batteryHealth ? `<span>🔋 ${esc(formatBattery(item.batteryHealth))}</span>` : ""}</div><h2>${esc(item.title)}</h2><p>${item.color ? `🎨 ${esc(item.color)}` : ""}${item.color && item.condition && item.condition !== item.purchaseKind ? " • " : ""}${item.condition && item.condition !== item.purchaseKind ? esc(item.condition) : ""}</p>${item.availability === "order" ? `<small class="order-lead">🚚 Prazo: ${esc(item.orderLeadTime || "consulte a loja")}</small>` : ""}<div class="card-payment">${cardPaymentHtml(item)}</div></div></article>`;
-  const bestSellerModelIdentity = (brand, model) => {
-    let key = variantModel(brand, model);
-    if (["moto", "motorola"].includes(variantPart(brand))) {
-      const moto = /^(?:moto\s*)?(?:g\s*)?(\d{1,3})(?:\s*4g)?$/.exec(key);
-      if (moto) key = `g${moto[1]}`;
-    }
-    return `${variantPart(brand) === "moto" ? "motorola" : variantPart(brand)}|${key}`;
-  };
+  const bestSellerModelIdentity = (brand, model) => tools.variantIdentity({ brand, model }).slice(0, 2).join("|");
   const bestSellerAvailable = winner => catalog.items.filter(entry => entry.purchaseKind === "Novo" && entry.availability !== "unavailable"
     && bestSellerModelIdentity(entry.brand, entry.model) === bestSellerModelIdentity(winner.brand, winner.model))
     .sort((a, b) => availabilityRank(a) - availabilityRank(b) || cashPrice(a) - cashPrice(b))[0];

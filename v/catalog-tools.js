@@ -4,6 +4,20 @@
     const match = /^(\d+(?:[.,]\d+)?)\s*(MB|GB|TB)?$/i.exec(String(value ?? "").trim());
     return match ? Number(match[1].replace(",", ".")) * ({ MB: 1 / 1024, GB: 1, TB: 1024 }[String(match[2] || "GB").toUpperCase()] || 0) : 0;
   };
+  const variantPart = value => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().replace(/\s+/g, " ").toLocaleLowerCase("pt-BR");
+  const variantIdentity = item => {
+    let brand = variantPart(item.brand);
+    let model = variantPart(item.model);
+    if ((!brand && /^moto\s/.test(model)) || brand === "moto") brand = "motorola";
+    if (brand && model.startsWith(`${brand} `)) model = model.slice(brand.length + 1);
+    if (brand === "samsung" && model.startsWith("galaxy ")) model = model.slice(7);
+    if (brand === "motorola") {
+      const moto = /^(?:moto\s*)?(?:g\s*)?(\d{1,3})(?:\s*4g)?$/.exec(model);
+      if (moto) model = `g${moto[1]}`;
+    }
+    const memory = value => capacityInGb(value) || variantPart(value);
+    return [brand, model, variantPart(item.deviceType || "Celular"), memory(item.storage), memory(item.ram)];
+  };
   const normalize = value => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/([a-z])(\d)/g, "$1 $2").replace(/(\d)([a-z])/g, "$1 $2").replace(/[^a-z0-9]+/g, " ").trim();
   const aliases = { ifone: "iphone", aifone: "iphone", sansung: "samsung", xiomi: "xiaomi" };
   const queryWords = value => normalize(value).slice(0, 160).split(/\s+/).filter(Boolean).slice(0, 12).map(word => aliases[word] || word);
@@ -59,5 +73,5 @@
   const dateFormat = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   const dateInput = value => value && Number.isFinite(Date.parse(value)) ? dateFormat.format(new Date(value)).replace(" ", "T") : "";
   const inputDate = value => value && Number.isFinite(Date.parse(`${value}:00-03:00`)) ? new Date(`${value}:00-03:00`).toISOString() : null;
-  window.assistenciaCatalogTools = { capacityInGb, queryWords, searchMatches, effectivePricing, dateInput, inputDate };
+  window.assistenciaCatalogTools = { capacityInGb, variantIdentity, queryWords, searchMatches, effectivePricing, dateInput, inputDate };
 })();
