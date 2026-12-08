@@ -1,1 +1,0 @@
-import{r as e}from"./framework-Bs6x4_Sf.js?v=13.3.5";import{t}from"./link-C7YXDXL0.js?v=13.3.5";var n=e();function r(e){return(0,n.jsx)(t,{...e,prefetch:!1})}export{r as t};
